@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>10'u Tamamla! | Mini Aritmetik</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root{
+      --cardSize: 76px;
+    }
+    body{
+      background: linear-gradient(135deg, #f7f9ff, #fff7f2);
+      min-height: 100vh;
+    }
+    .app-card{
+      border: 0;
+      border-radius: 1.25rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,.08);
+    }
+    .big-target{
+      font-size: clamp(2rem, 4vw, 3rem);
+      font-weight: 800;
+      letter-spacing: .5px;
+    }
+    .slot{
+      width: 110px;
+      height: 90px;
+      border-radius: 18px;
+      border: 3px dashed rgba(0,0,0,.18);
+      display: grid;
+      place-items: center;
+      font-size: 2.2rem;
+      font-weight: 800;
+      background: rgba(255,255,255,.8);
+      user-select: none;
+    }
+    .slot.filled{
+      border-style: solid;
+      border-color: rgba(25,135,84,.35);
+      background: rgba(25,135,84,.07);
+    }
+    .op{
+      font-size: 2.2rem;
+      font-weight: 900;
+      width: 40px;
+      text-align: center;
+      user-select: none;
+    }
+    .num-btn{
+      width: var(--cardSize);
+      height: var(--cardSize);
+      border-radius: 18px;
+      font-size: 1.6rem;
+      font-weight: 800;
+      box-shadow: 0 8px 16px rgba(0,0,0,.06);
+      user-select: none;
+    }
+    .num-btn:focus{ box-shadow: 0 0 0 .25rem rgba(13,110,253,.15); }
+    .num-btn.used{
+      opacity: .45;
+      transform: scale(.98);
+    }
+    .toast-area{
+      min-height: 34px;
+      font-weight: 700;
+    }
+    .sparkle{
+      animation: pop .45s ease-out;
+    }
+    @keyframes pop{
+      0%{ transform: scale(.9); opacity: .2; }
+      100%{ transform: scale(1); opacity: 1; }
+    }
+    .confetti{
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 9999;
+    }
+    .confetti span{
+      position: absolute;
+      top: -10px;
+      width: 10px;
+      height: 14px;
+      border-radius: 3px;
+      opacity: .9;
+      animation: fall 900ms linear forwards;
+    }
+    @keyframes fall{
+      to{
+        transform: translateY(105vh) rotate(360deg);
+        opacity: .9;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="confetti" id="confetti"></div>
+
+  <div class="container py-4 py-md-5">
+    <div class="row justify-content-center">
+      <div class="col-12 col-lg-8">
+        <div class="card app-card">
+          <div class="card-body p-4 p-md-5">
+            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+              <div>
+                <div class="text-muted fw-semibold">Mini Oyun</div>
+                <div class="h3 mb-0 fw-bold">10'u Tamamla!</div>
+              </div>
+
+              <div class="d-flex gap-2 align-items-center">
+                <div class="badge text-bg-primary p-3 rounded-4">
+                  <span class="me-2">Puan</span>
+                  <span id="score" class="fs-5">0</span>
+                </div>
+                <button class="btn btn-outline-secondary rounded-4 px-3" id="btnReset" type="button">
+                  Sıfırla
+                </button>
+              </div>
+            </div>
+
+            <hr class="my-4"/>
+
+            <div class="text-center mb-3">
+              <div class="text-muted fw-semibold">Hedef</div>
+              <div class="big-target" id="targetLabel">= 10</div>
+            </div>
+
+            <div class="d-flex justify-content-center align-items-center gap-2 gap-md-3 mb-3">
+              <div class="slot" id="slotA">?</div>
+              <div class="op">+</div>
+              <div class="slot" id="slotB">?</div>
+              <div class="op">=</div>
+              <div class="slot filled" id="slotT">10</div>
+            </div>
+
+            <div class="toast-area text-center mb-4" id="message"></div>
+
+            <div class="d-flex justify-content-center gap-2 flex-wrap" id="numbers"></div>
+
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 mt-4">
+              <div class="text-muted small">
+                İpucu: Önce bir sayı seç, sonra 10 yapmak için diğer sayıyı bul.
+              </div>
+              <button class="btn btn-success rounded-4 px-4" id="btnNew" type="button">
+                Yeni Soru
+              </button>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="text-center text-muted small mt-3">
+          Çocuk dostu: yanlışta “deneyelim” der, doğruyu kutlar. 💛
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ---- Ayarlar ----
+  const TARGET = 10;        // hedef sayı
+  const MAX_NUM = 10;       // kartlar 0..10
+  const ALLOW_ZERO = true;  // 0 kullanılsın mı?
+
+  // ---- DOM ----
+  const slotA = document.getElementById("slotA");
+  const slotB = document.getElementById("slotB");
+  const slotT = document.getElementById("slotT");
+  const targetLabel = document.getElementById("targetLabel");
+  const numbers = document.getElementById("numbers");
+  const msg = document.getElementById("message");
+  const scoreEl = document.getElementById("score");
+  const btnNew = document.getElementById("btnNew");
+  const btnReset = document.getElementById("btnReset");
+  const confetti = document.getElementById("confetti");
+
+  // ---- Durum ----
+  let selectedA = null;
+  let selectedB = null;
+  let score = 0;
+  let locked = false;
+
+  targetLabel.textContent = `= ${TARGET}`;
+  slotT.textContent = TARGET;
+
+  function setMessage(text, kind="") {
+    msg.className = "toast-area text-center mb-4 fw-bold";
+    if (kind === "ok") msg.classList.add("text-success", "sparkle");
+    if (kind === "bad") msg.classList.add("text-danger", "sparkle");
+    if (kind === "info") msg.classList.add("text-primary", "sparkle");
+    msg.textContent = text;
+    // anim sınıfını tekrar tetiklemek için
+    void msg.offsetWidth;
+  }
+
+  function renderNumbers() {
+    numbers.innerHTML = "";
+    const start = ALLOW_ZERO ? 0 : 1;
+    for (let n = start; n <= MAX_NUM; n++) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn btn-light border num-btn";
+      b.textContent = n;
+      b.dataset.value = n;
+      b.addEventListener("click", () => pickNumber(n, b));
+      numbers.appendChild(b);
+    }
+  }
+
+  function resetSlots(keepMessage=false) {
+    selectedA = null;
+    selectedB = null;
+    locked = false;
+
+    slotA.textContent = "?";
+    slotB.textContent = "?";
+    slotA.classList.remove("filled");
+    slotB.classList.remove("filled");
+
+    // butonları geri aç
+    document.querySelectorAll(".num-btn").forEach(btn => {
+      btn.disabled = false;
+      btn.classList.remove("used");
+    });
+
+    if (!keepMessage) setMessage("Hadi başlayalım! 10'u tamamla 😊", "info");
+  }
+
+  function pickNumber(n, btnEl) {
+    if (locked) return;
+
+    // aynı butona tekrar tıklarsa iptal gibi: küçük kolaylık
+    if (btnEl.classList.contains("used")) return;
+
+    if (selectedA === null) {
+      selectedA = n;
+      slotA.textContent = n;
+      slotA.classList.add("filled");
+      btnEl.disabled = true;
+      btnEl.classList.add("used");
+      setMessage("Güzel! Şimdi 10 yapmak için diğer sayıyı seç 👇", "info");
+      return;
+    }
+
+    if (selectedB === null) {
+      selectedB = n;
+      slotB.textContent = n;
+      slotB.classList.add("filled");
+      btnEl.disabled = true;
+      btnEl.classList.add("used");
+      checkAnswer();
+    }
+  }
+
+  function checkAnswer() {
+    locked = true;
+    const sum = selectedA + selectedB;
+
+    if (sum === TARGET) {
+      score += 1;
+      scoreEl.textContent = score;
+      setMessage(`Harika! ${selectedA} + ${selectedB} = ${TARGET} 🎉`, "ok");
+      fireConfetti(36);
+
+      // kısa süre sonra otomatik yeni soru
+      setTimeout(() => {
+        resetSlots(true);
+        setMessage("Süper! Yeni soru: yine 10'u tamamla 😄", "info");
+      }, 900);
+
+    } else {
+      setMessage(`Olmadı 😅 ${selectedA} + ${selectedB} = ${sum}. Tekrar deneyelim!`, "bad");
+      // yanlışta sadece B'yi boşaltıp tekrar seçtirelim (çocuk için daha kolay)
+      setTimeout(() => {
+        locked = false;
+        // B'yi sıfırla
+        selectedB = null;
+        slotB.textContent = "?";
+        slotB.classList.remove("filled");
+
+        // kullanılan son butonu tekrar aktif et
+        document.querySelectorAll(".num-btn.used").forEach(btn => {
+          // A seçili olanı kapalı tut
+          if (Number(btn.dataset.value) === selectedA) return;
+          btn.disabled = false;
+          btn.classList.remove("used");
+        });
+
+        setMessage("Aynı ilk sayı kalsın. Diğer sayıyı tekrar seç 👇", "info");
+      }, 900);
+    }
+  }
+
+  function fireConfetti(count=24) {
+    confetti.innerHTML = "";
+    const colors = ["#ff6b6b","#ffd93d","#6bcB77","#4d96ff","#b892ff","#ff8fab"];
+    for (let i=0; i<count; i++) {
+      const s = document.createElement("span");
+      const left = Math.random() * 100;
+      const delay = Math.random() * 120;
+      const size = 8 + Math.random() * 10;
+      const color = colors[Math.floor(Math.random()*colors.length)];
+      s.style.left = left + "vw";
+      s.style.animationDelay = delay + "ms";
+      s.style.width = size + "px";
+      s.style.height = (size * 1.2) + "px";
+      s.style.background = color;
+      s.style.transform = `rotate(${Math.random()*180}deg)`;
+      confetti.appendChild(s);
+    }
+    setTimeout(() => confetti.innerHTML = "", 1100);
+  }
+
+  // ---- Butonlar ----
+  btnNew.addEventListener("click", () => resetSlots());
+  btnReset.addEventListener("click", () => {
+    score = 0;
+    scoreEl.textContent = score;
+    resetSlots();
+  });
+
+  // ---- Başlat ----
+  renderNumbers();
+  resetSlots();
+})();
+</script>
+</body>
+</html>
